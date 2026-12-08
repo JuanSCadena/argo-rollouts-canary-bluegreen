@@ -1,0 +1,38 @@
+# Rollout con estrategia Blue/Green
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: app-bluegreen
+  namespace: rollouts-bluegreen
+  labels:
+    app: app-bluegreen
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: app-bluegreen
+  template:
+    metadata:
+      labels:
+        app: app-bluegreen
+    spec:
+      containers:
+        - name: app
+          image: argoproj/rollouts-demo:blue
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+  strategy:
+    blueGreen:
+      activeService: app-bluegreen-active    # Tráfico de producción
+      previewService: app-bluegreen-preview  # Nueva versión para pruebas
+      autoPromotionEnabled: false            # Promoción manual obligatoria
+      scaleDownDelaySeconds: 30              # Mantiene la versión anterior 30 s tras el cambio

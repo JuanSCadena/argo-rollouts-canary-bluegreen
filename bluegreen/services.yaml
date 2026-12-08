@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-bluegreen-active
+  namespace: rollouts-bluegreen
+spec:
+  type: NodePort
+  selector:
+    app: app-bluegreen     # Argo Rollouts añade el hash de la versión activa
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30082
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-bluegreen-preview
+  namespace: rollouts-bluegreen
+spec:
+  type: NodePort
+  selector:
+    app: app-bluegreen     # Argo Rollouts añade el hash de la versión preview
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30083
