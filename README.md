@@ -103,3 +103,64 @@ kubectl argo rollouts promote app-bluegreen -n rollouts-bluegreen
 ```bash
 kubectl argo rollouts dashboard   # http://localhost:3100
 ```
+
+---
+
+## Evidencias de la ejecución
+
+Clúster local **k3s v1.35** (Colima), controlador y plugin de Argo Rollouts
+**v1.10**. Todas las capturas están en [`docs/capturas/`](docs/capturas/) y son
+la salida real de los comandos.
+
+### 1. Instalación y versión estable (v1 azul)
+
+| | |
+|---|---|
+| ![](docs/capturas/01-controlador-instalado.png) | ![](docs/capturas/03-canary-v1-estable.png) |
+| Controlador, plugin y CRDs instalados | Rollout `app-canary` con 5 Pods v1 |
+| ![](docs/capturas/04-app-v1-azul.png) | ![](docs/capturas/05-dashboard-v1.png) |
+| La aplicación responde 100 % azul | Dashboard con los 8 pasos del Canary |
+
+### 2. Canary de 20 % en 20 % con pausas
+
+| Etapa | Qué se observa | Captura |
+|---|---|---|
+| 20 % | `set image` a v2; el Rollout se pausa solo (`pause: {}`) | [07](docs/capturas/07-canary-20.png), [09](docs/capturas/09-dashboard-20.png) |
+| 20 % | La interfaz mezcla azul y amarillo | [08](docs/capturas/08-app-20-amarillo.png) |
+| 20 % | 100 peticiones: **81 azul / 19 amarillo** | [10](docs/capturas/10-trafico-20.png) |
+| 40 % | `promote` manual | [11](docs/capturas/11-promote-40.png) |
+| 40 % | Pausa automática de 60 s | [12](docs/capturas/12-canary-40-pausa-60s.png), [13](docs/capturas/13-dashboard-40.png) |
+| 60 % | Pausa de 60 s; 100 peticiones: **43 azul / 57 amarillo** | [14](docs/capturas/14-canary-60.png) |
+| 80 % | Pausa indefinida para la última validación | [15](docs/capturas/15-canary-80.png), [16](docs/capturas/16-app-80.png), [17](docs/capturas/17-dashboard-80.png) |
+| 100 % | `promote` final: v2 es la nueva estable; **100 / 100 amarillo** | [18](docs/capturas/18-canary-100.png), [19](docs/capturas/19-app-100.png) |
+
+![Canary al 20 %](docs/capturas/08-app-20-amarillo.png)
+
+### 3. Problema simulado y rollback
+
+1. Se publica v3 `bad-red` ([20](docs/capturas/20-set-image-bad-red.png)). Al 20 % aparecen errores: **19 respuestas HTTP 500 de 100** ([21](docs/capturas/21-canary-bad-red-20.png), [22](docs/capturas/22-app-errores.png), [23](docs/capturas/23-dashboard-bad-red.png)).
+2. `abort`: el 100 % del tráfico vuelve a v2 al instante y el Rollout queda `Degraded`. Resultado: **100 respuestas HTTP 200** ([24](docs/capturas/24-abort.png), [25](docs/capturas/25-dashboard-abort.png)).
+3. `undo`: el manifiesto del Rollout vuelve a la imagen estable y el estado pasa a `Healthy` ([26](docs/capturas/26-undo.png)).
+
+| Errores con v3 al 20 % | Después del abort |
+|---|---|
+| ![](docs/capturas/22-app-errores.png) | ![](docs/capturas/24-abort.png) |
+
+### 4. Blue/Green con promoción manual
+
+| Paso | Active (producción) | Preview | Captura |
+|---|---|---|---|
+| Despliegue inicial | v1 azul | v1 azul | [27](docs/capturas/27-bg-aplicar.png), [28](docs/capturas/28-bg-v1-activa.png) |
+| `set image` a verde | v1 azul | **v2 verde** | [29](docs/capturas/29-bg-set-image-green.png), [30](docs/capturas/30-bg-preview-vs-active.png), [33](docs/capturas/33-bg-dashboard.png) |
+| `promote` | **v2 verde** | v2 verde | [34](docs/capturas/34-bg-promote.png), [35](docs/capturas/35-bg-active-verde.png) |
+| 30 s después | v2 verde | v2 verde; v1 `ScaledDown` | [36](docs/capturas/36-bg-scale-down.png) |
+
+| Service active (azul) | Service preview (verde) |
+|---|---|
+| ![](docs/capturas/31-bg-active-azul.png) | ![](docs/capturas/32-bg-preview-verde.png) |
+
+## Conclusiones
+
+- **Canary** reduce el riesgo: solo una parte de los usuarios ve la versión nueva y el porcentaje sube por etapas. Las pausas indefinidas permiten validar a mano y las pausas con tiempo avanzan solas.
+- Ante un problema, `abort` devuelve el tráfico a la versión estable **en segundos**, sin volver a desplegar.
+- **Blue/Green** permite probar la versión completa en `preview` antes de cambiar todo el tráfico de una vez. Necesita el doble de Pods mientras conviven las dos versiones.
